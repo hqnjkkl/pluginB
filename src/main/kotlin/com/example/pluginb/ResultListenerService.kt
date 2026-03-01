@@ -54,7 +54,6 @@ class ResultListenerService {
         val currentText = textArea?.text ?: return
 
         // 如果内容变化了，说明有新的输出
-        if (currentText != lastContent) {
             lastContent = currentText
 
             // 解析新内容
@@ -65,7 +64,6 @@ class ResultListenerService {
                 // 通知所有等待的请求
                 notifyPendingRequests(result)
             }
-        }
     }
 
     /**

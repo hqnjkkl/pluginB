@@ -7,9 +7,11 @@ import io.ktor.server.application.*
 import io.ktor.server.engine.*
 import io.ktor.server.netty.*
 import io.ktor.server.response.*
-import io.ktor.server.request.*  // ✅ 这个包很重要！提供 receiveText()
+import io.ktor.server.request.*
 import io.ktor.server.routing.*
 import io.ktor.http.*
+import io.ktor.server.plugins.contentnegotiation.*
+import io.ktor.serialization.gson.*
 
 @Service
 class WebServerService {
@@ -28,6 +30,14 @@ class WebServerService {
             log.info("Starting server on port $port")
 
             server = embeddedServer(Netty, port = port) {
+                // 安装 ContentNegotiation 插件来支持 JSON
+                install(ContentNegotiation) {
+                    gson {
+                        setPrettyPrinting()
+                        serializeNulls()
+                    }
+                }
+
                 routing {
                     get("/") {
                         call.respondText(
@@ -64,6 +74,8 @@ class WebServerService {
 
             log.info("✅ Server started on port $port")
             log.info("Try: http://localhost:$port/")
+            log.info("     http://localhost:$port/health")
+            log.info("     http://localhost:$port/test")
 
         } catch (e: Exception) {
             log.error("Failed to start server", e)

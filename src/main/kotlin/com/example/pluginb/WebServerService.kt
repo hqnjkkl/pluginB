@@ -3,6 +3,14 @@ package com.example.pluginb
 import com.intellij.openapi.components.Service
 import com.intellij.openapi.components.service
 import com.intellij.openapi.diagnostic.Logger
+import com.intellij.openapi.actionSystem.*
+import com.intellij.openapi.project.Project
+import com.intellij.openapi.project.ProjectManager
+import com.intellij.openapi.vfs.LocalFileSystem
+import com.intellij.openapi.vfs.VirtualFile
+import com.intellij.ide.plugins.PluginManager
+import com.intellij.openapi.extensions.PluginId
+
 import io.ktor.server.application.*
 import io.ktor.server.engine.*
 import io.ktor.server.netty.*
@@ -12,25 +20,43 @@ import io.ktor.server.routing.*
 import io.ktor.http.*
 import io.ktor.server.plugins.contentnegotiation.*
 import io.ktor.serialization.gson.*
+import java.io.File
+
+// 定义请求和响应的数据类
+data class InvokeRequest(
+    val filePath: String,
+    val actionId: String = "com.example.plugina.LineCountAction"
+)
+
+data class InvokeResponse(
+    val success: Boolean,
+    val message: String,
+    val file: String? = null,
+    val actionId: String? = null,
+    val pluginInstalled: Boolean? = null
+)
 
 @Service
 class WebServerService {
-    private val log = Logger.getInstance(WebServerService::class.java)
+    // 改名为 serviceLog，避免与 Ktor 的 log 冲突
+    private val serviceLog = Logger.getInstance(WebServerService::class.java)
+    // PluginA 的信息
+    private val pluginAId = PluginId.getId("com.example.plugina")
+    private val pluginAActionId = "com.example.plugina.LineCountAction"
 
     private var server: ApplicationEngine? = null
     private val instanceId = java.util.UUID.randomUUID().toString().take(8)
 
     fun startServer(port: Int = 8080) {
         if (server != null) {
-            log.info("Server already running")
+            serviceLog.info("Server already running")
             return
         }
 
         try {
-            log.info("Starting server on port $port")
+            serviceLog.info("Starting server on port $port")
 
             server = embeddedServer(Netty, port = port) {
-                // 安装 ContentNegotiation 插件来支持 JSON
                 install(ContentNegotiation) {
                     gson {
                         setPrettyPrinting()
@@ -39,6 +65,7 @@ class WebServerService {
                 }
 
                 routing {
+                    // 根路径
                     get("/") {
                         call.respondText(
                             "PluginB Web Server (Instance: $instanceId) is running!",
@@ -46,6 +73,7 @@ class WebServerService {
                         )
                     }
 
+                    // 健康检查
                     get("/health") {
                         call.respond(mapOf(
                             "status" to "ok",
@@ -54,45 +82,179 @@ class WebServerService {
                         ))
                     }
 
-                    get("/test") {
+                    // ✅ 测试接口 - 检查 PluginA 状态
+                    get("/api/plugin-a/status") {
+                        val isInstalled = isPluginAInstalled()
+                        val action = getPluginAAction()
+
                         call.respond(mapOf(
-                            "message" to "Hello from PluginB",
-                            "instance" to instanceId
+                            "pluginId" to "com.example.plugina",
+                            "isInstalled" to isInstalled,
+                            "actionExists" to (action != null),
+                            "actionId" to pluginAActionId
                         ))
                     }
 
-                    post("/echo") {
-                        // ✅ receiveText() 现在可用
-                        val text = call.receiveText()
-                        call.respond(mapOf(
-                            "received" to text,
-                            "length" to text.length
-                        ))
+                    // ✅ 核心接口 - 调用 PluginA
+                    post("/api/plugin-a/invoke") {
+                        try {
+                            val request = call.receive<InvokeRequest>()
+                            serviceLog.info("Received invoke request: $request")
+
+                            val result = invokePluginA(request.filePath, request.actionId)
+                            call.respond(result)
+
+                        } catch (e: Exception) {
+                            serviceLog.error("Failed to process request", e)
+                            call.respond(InvokeResponse(
+                                success = false,
+                                message = "Failed to process request: ${e.message}"
+                            ))
+                        }
                     }
                 }
             }.apply { start(wait = false) }
 
-            log.info("✅ Server started on port $port")
-            log.info("Try: http://localhost:$port/")
-            log.info("     http://localhost:$port/health")
-            log.info("     http://localhost:$port/test")
+            serviceLog.info("✅ Server started on port $port")
+            serviceLog.info("Test URLs:")
+            serviceLog.info("  GET  http://localhost:$port/api/plugin-a/status")
+            serviceLog.info("  POST http://localhost:$port/api/plugin-a/invoke")
 
         } catch (e: Exception) {
-            log.error("Failed to start server", e)
+            serviceLog.error("Failed to start server", e)
             server = null
             throw e
+        }
+    }
+
+    // ✅ 检查 PluginA 是否安装
+    private fun isPluginAInstalled(): Boolean {
+        return try {
+            PluginManager.isPluginInstalled(pluginAId)
+        } catch (e: Exception) {
+            false
+        }
+    }
+
+    // ✅ 获取 PluginA 的 Action
+    private fun getPluginAAction(): AnAction? {
+        return try {
+            ActionManager.getInstance().getAction(pluginAActionId)
+        } catch (e: Exception) {
+            null
+        }
+    }
+
+    // ✅ 核心方法：调用 PluginA
+    private fun invokePluginA(filePath: String, actionId: String = pluginAActionId): InvokeResponse {
+        serviceLog.info("Invoking PluginA with actionId: $actionId, filePath: $filePath")
+
+        // 1. 检查 PluginA 是否安装
+        if (!isPluginAInstalled()) {
+            return InvokeResponse(
+                success = false,
+                message = "Plugin A is not installed. Plugin ID: ${pluginAId.idString}",
+                pluginInstalled = false
+            )
+        }
+
+        // 2. 获取 Action
+        val action = ActionManager.getInstance().getAction(actionId)
+        if (action == null) {
+            return InvokeResponse(
+                success = false,
+                message = "Action not found: $actionId",
+                pluginInstalled = true
+            )
+        }
+
+        // 3. 检查文件是否存在
+        val file = File(filePath)
+        if (!file.exists()) {
+            return InvokeResponse(
+                success = false,
+                message = "File not found: $filePath",
+                pluginInstalled = true
+            )
+        }
+
+        // 4. 转换为 VirtualFile
+        val virtualFile = LocalFileSystem.getInstance().refreshAndFindFileByIoFile(file)
+        if (virtualFile == null) {
+            return InvokeResponse(
+                success = false,
+                message = "Cannot access file: $filePath",
+                pluginInstalled = true
+            )
+        }
+
+        // 5. 获取当前打开的项目
+        val project = ProjectManager.getInstance().openProjects.firstOrNull()
+        if (project == null) {
+            return InvokeResponse(
+                success = false,
+                message = "No open project found. Please open a project in IDEA first.",
+                pluginInstalled = true
+            )
+        }
+
+        // 6. 创建 DataContext 传递文件信息
+        val dataContext = object : DataContext {
+            override fun getData(dataId: String): Any? {
+                return when (dataId) {
+                    CommonDataKeys.PROJECT.`name` -> project
+                    CommonDataKeys.VIRTUAL_FILE.`name` -> virtualFile
+                    CommonDataKeys.EDITOR.`name` -> null
+                    else -> null
+                }
+            }
+        }
+
+        // 7. 创建 ActionEvent
+        val event = AnActionEvent.createFromAnAction(
+            action,
+            null,
+            "PluginB-Web",
+            dataContext
+        )
+
+        // 8. 在 EDT 线程中执行 Action
+        var executionError: String? = null
+        com.intellij.openapi.application.ApplicationManager.getApplication().invokeAndWait {
+            try {
+                action.actionPerformed(event)
+                serviceLog.info("PluginA action executed successfully")
+            } catch (e: Exception) {
+                serviceLog.error("PluginA action execution failed", e)
+                executionError = e.message
+            }
+        }
+
+        // 9. 返回结果
+        return if (executionError == null) {
+            InvokeResponse(
+                success = true,
+                message = "PluginA invoked successfully",
+                file = file.name,
+                actionId = actionId,
+                pluginInstalled = true
+            )
+        } else {
+            InvokeResponse(
+                success = false,
+                message = "PluginA execution failed: $executionError",
+                file = file.name,
+                actionId = actionId,
+                pluginInstalled = true
+            )
         }
     }
 
     fun stopServer() {
         server?.stop(1000, 5000)
         server = null
-        log.info("🛑 Server stopped")
+        serviceLog.info("🛑 Server stopped")
     }
-
-    fun isRunning(): Boolean = server != null
-
-    fun getInstanceId(): String = instanceId
 
     companion object {
         fun getInstance(): WebServerService = service()

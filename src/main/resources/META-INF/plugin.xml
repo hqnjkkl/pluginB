@@ -1,0 +1,50 @@
+<!-- Plugin Configuration File. Read more: https://plugins.jetbrains.com/docs/intellij/plugin-configuration-file.html -->
+<idea-plugin>
+    <!-- Unique identifier of the plugin. It should be FQN. It cannot be changed between the plugin versions. -->
+    <id>com.example.pluginB</id>
+
+    <!-- Public plugin name should be written in Title Case.
+         Guidelines: https://plugins.jetbrains.com/docs/marketplace/best-practices-for-listing.html#plugin-name -->
+    <name>PluginB</name>
+
+    <!-- A displayed Vendor name or Organization ID displayed on the Plugins Page. -->
+    <vendor url="https://www.yourcompany.com">YourCompany</vendor>
+
+    <!-- Description of the plugin displayed on the Plugin Page and IDE Plugin Manager.
+         Guidelines: https://plugins.jetbrains.com/docs/marketplace/best-practices-for-listing.html#plugin-description -->
+    <description><![CDATA[
+        Enter short description for your plugin here.<br>
+        <em>most HTML tags may be used</em>
+    ]]></description>
+
+    <!-- Product and plugin compatibility requirements.
+         Read more: https://plugins.jetbrains.com/docs/intellij/plugin-compatibility.html -->
+    <depends>com.intellij.modules.platform</depends>
+
+    <!-- Extension points defined by the plugin.
+         Read more: https://plugins.jetbrains.com/docs/intellij/plugin-extension-points.html -->
+    <extensions defaultExtensionNs="com.intellij"/>
+    <actions>
+        <!-- 创建菜单组 -->
+        <group id="com.example.pluginb.WebGroup"
+               text="Web Bridge"
+               popup="true"
+               description="Web Bridge Plugin Controls">
+
+            <!-- 添加到 Tools 菜单 -->
+            <add-to-group group-id="ToolsMenu" anchor="last"/>
+
+            <!-- 启动服务器 Action -->
+            <action id="com.example.pluginb.StartServer"
+                    class="com.example.pluginb.StartWebServerAction"
+                    text="Start Web Server"
+                    description="Start the web server"/>
+
+            <!-- 停止服务器 Action -->
+            <action id="com.example.pluginb.StopServer"
+                    class="com.example.pluginb.StopWebServerAction"
+                    text="Stop Web Server"
+                    description="Stop the web server"/>
+        </group>
+    </actions>
+</idea-plugin>

@@ -55,7 +55,7 @@ class WebServerService {
 
     fun startServer(port: Int = 8080) {
         if (server != null) {
-            serviceLog.info("Server already running")
+            serviceLog.info("Server already running on port ${port}")
             return
         }
 
@@ -203,7 +203,16 @@ class WebServerService {
     // ✅ 核心方法：调用 PluginA
     private fun invokePluginA(filePath: String, actionId: String = pluginAActionId): InvokeResponse {
         serviceLog.info("Invoking PluginA with actionId: $actionId, filePath: $filePath")
-
+        // 5. 获取当前打开的项目
+        val project = ProjectManager.getInstance().openProjects.firstOrNull()
+        if (project == null) {
+            return InvokeResponse(
+                success = false,
+                message = "No open project found"
+            )
+        }
+        // ✅ 关键：先清空工具窗口
+        clearToolWindow(project)
         // 1. 检查 PluginA 是否安装
         if (!isPluginAInstalled()) {
             return InvokeResponse(
@@ -243,8 +252,6 @@ class WebServerService {
             )
         }
 
-        // 5. 获取当前打开的项目
-        val project = ProjectManager.getInstance().openProjects.firstOrNull()
         if (project == null) {
             return InvokeResponse(
                 success = false,
@@ -252,8 +259,7 @@ class WebServerService {
                 pluginInstalled = true
             )
         }
-        // ✅ 关键：先清空工具窗口
-        clearToolWindow(project)
+
         // 6. 创建 DataContext 传递文件信息
         val dataContext = object : DataContext {
             override fun getData(dataId: String): Any? {

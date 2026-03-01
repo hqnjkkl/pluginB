@@ -33,6 +33,7 @@ dependencies {
 
         // Add necessary plugin dependencies for compilation here, example:
          bundledPlugin("com.intellij.java")
+        localPlugin("C:\\ai\\pluginWorkspace\\firstPlugin\\pluginA\\build\\distributions\\pluginA-1.0-SNAPSHOT.zip")
     }
 
 }

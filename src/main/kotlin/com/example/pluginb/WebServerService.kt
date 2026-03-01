@@ -41,7 +41,7 @@ class WebServerService {
     // 改名为 serviceLog，避免与 Ktor 的 log 冲突
     private val serviceLog = Logger.getInstance(WebServerService::class.java)
     // PluginA 的信息
-    private val pluginAId = PluginId.getId("com.example.plugina")
+    private val pluginAId = PluginId.getId("com.example.pluginA")
     private val pluginAActionId = "com.example.plugina.LineCountAction"
 
     private var server: ApplicationEngine? = null
@@ -88,7 +88,7 @@ class WebServerService {
                         val action = getPluginAAction()
 
                         call.respond(mapOf(
-                            "pluginId" to "com.example.plugina",
+                            "pluginId" to "com.example.pluginA",
                             "isInstalled" to isInstalled,
                             "actionExists" to (action != null),
                             "actionId" to pluginAActionId
@@ -130,7 +130,11 @@ class WebServerService {
     // ✅ 检查 PluginA 是否安装
     private fun isPluginAInstalled(): Boolean {
         return try {
-            PluginManager.isPluginInstalled(pluginAId)
+            // 方法1：通过 Action 是否存在来判断（最可靠）
+//            getPluginAAction() != null
+
+            // 或者方法2：通过 PluginId 查找（如果要用）
+             PluginId.findId("com.example.pluginA") != null
         } catch (e: Exception) {
             false
         }

@@ -12,10 +12,11 @@ class StartWebServerAction : AnAction("Start Web Server") {
         // 检查 PluginA 状态
         val pluginAId = PluginId.getId("com.example.plugina")
         val isPluginAInstalled = PluginManager.isPluginInstalled(pluginAId)
-
+        val project = e.project ?: return
         try {
             WebServerService.getInstance().startServer(8080)
-
+            // 启动结果监听器
+            ResultListenerService.getInstance().startListening(project)
             val message = buildString {
                 appendLine("✅ Web server started on port 8080")
                 appendLine()
@@ -32,6 +33,30 @@ class StartWebServerAction : AnAction("Start Web Server") {
                 appendLine("""  curl -X POST http://localhost:8080/api/plugin-a/invoke \""")
                 appendLine("""    -H "Content-Type: application/json" \""")
                 appendLine("""    -d '{"filePath":"C:/path/to/your/file.java"}'""")
+                val message = """
+                ✅ Web server started on port 8080
+                ✅ Result listener started
+                
+                New API - Wait for result:
+                POST http://localhost:8080/api/plugin-a/count-and-wait
+                {
+                    "filePath": "C:/path/to/file.java",
+                    "actionId": "com.example.plugina.LineCountAction"
+                }
+                
+                Response will include:
+                {
+                    "success": true,
+                    "data": {
+                        "fileName": "Test.java",
+                        "totalLines": 156,
+                        "codeLines": 120,
+                        "commentLines": 24,
+                        "blankLines": 12
+                    }
+                }
+            """.trimIndent()
+                appendLine(message)
             }
 
             Messages.showInfoMessage(message, "Plugin B - Server Started")

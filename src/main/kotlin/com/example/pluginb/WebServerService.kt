@@ -20,7 +20,13 @@ import io.ktor.server.routing.*
 import io.ktor.http.*
 import io.ktor.server.plugins.contentnegotiation.*
 import io.ktor.serialization.gson.*
+import kotlinx.coroutines.runBlocking
 import java.io.File
+
+import com.intellij.openapi.wm.ToolWindowManager
+import javax.swing.JPanel
+
+import javax.swing.*
 
 // 定义请求和响应的数据类
 data class InvokeRequest(
@@ -109,6 +115,51 @@ class WebServerService {
                             call.respond(InvokeResponse(
                                 success = false,
                                 message = "Failed to process request: ${e.message}"
+                            ))
+                        }
+                    }
+                    post("/api/plugin-a/count-and-wait") {
+                        try {
+                            val request = call.receive<InvokeRequest>()
+                            serviceLog.info("Received count-and-wait request: $request")
+
+                            // 1. 先调用 PluginA
+                            val invokeResult = invokePluginA(request.filePath, request.actionId)
+
+                            if (!invokeResult.success) {
+                                call.respond(mapOf(
+                                    "success" to false,
+                                    "message" to invokeResult.message
+                                ))
+                                return@post
+                            }
+
+                            // 2. 注册等待结果的请求
+                            val requestId = ResultListenerService.getInstance().registerRequest()
+
+                            // 3. 等待结果（使用协程）
+                            val result = runBlocking {
+                                ResultListenerService.getInstance().waitForResult(requestId)
+                            }
+
+                            if (result != null) {
+                                call.respond(mapOf(
+                                    "success" to true,
+                                    "message" to "PluginA executed successfully",
+                                    "data" to result
+                                ))
+                            } else {
+                                call.respond(mapOf(
+                                    "success" to false,
+                                    "message" to "Timeout waiting for PluginA result"
+                                ))
+                            }
+
+                        } catch (e: Exception) {
+                            serviceLog.error("Failed to process request", e)
+                            call.respond(mapOf(
+                                "success" to false,
+                                "message" to "Failed to process request: ${e.message}"
                             ))
                         }
                     }
@@ -201,7 +252,8 @@ class WebServerService {
                 pluginInstalled = true
             )
         }
-
+        // ✅ 关键：先清空工具窗口
+        clearToolWindow(project)
         // 6. 创建 DataContext 传递文件信息
         val dataContext = object : DataContext {
             override fun getData(dataId: String): Any? {
@@ -258,6 +310,23 @@ class WebServerService {
         server?.stop(1000, 5000)
         server = null
         serviceLog.info("🛑 Server stopped")
+    }
+    // ✅ 新增：清空工具窗口的方法
+    private fun clearToolWindow(project: Project) {
+        try {
+            val toolWindow = ToolWindowManager.getInstance(project)
+                .getToolWindow("Line Counter") ?: return
+
+            val content = toolWindow.contentManager.contents.firstOrNull()
+            val panel = content?.component as? JPanel
+            val scrollPane = panel?.getComponent(0) as? JScrollPane
+            val textArea = scrollPane?.viewport?.view as? JTextArea
+
+            textArea?.text = ""  // 清空内容
+            serviceLog.info("Cleared tool window content")
+        } catch (e: Exception) {
+            serviceLog.error("Failed to clear tool window", e)
+        }
     }
 
     companion object {

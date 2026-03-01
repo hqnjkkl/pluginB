@@ -1,0 +1,10 @@
+<ivy-module version="2.0">
+  <info organisation="localPlugin" module="com.example.pluginA" revision="IC-251.27812.49-1.0-SNAPSHOT"/>
+  <configurations>
+    <conf name="default" visibility="public"/>
+  </configurations>
+  <publications>
+    <artifact name="ai/pluginWorkspace/firstPlugin/pluginA/build/distributions/pluginA-1.0-SNAPSHOT.zip" ext="zip" conf="default"/>
+  </publications>
+  <dependencies/>
+</ivy-module>
